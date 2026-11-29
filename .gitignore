@@ -1,0 +1,6 @@
+venv/
+__pycache__/
+*.pyc
+*.db
+n8n_data/
+.env

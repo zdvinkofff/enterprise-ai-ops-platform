@@ -1,0 +1,362 @@
+{
+  "name": "Enterprise AI Incident Triage Pipeline (10 Nodes)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "incident",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "n1",
+      "name": "1. Incident Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "incident_id",
+              "value": "={{ 'INC-' + $now.toMillis() }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "incident_text",
+              "value": "={{ ($json.body?.incident || '').trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "severity",
+              "value": "={{ ($json.body?.incident || '').toLowerCase().includes('500') || ($json.body?.incident || '').toLowerCase().includes('cpu') ? 'CRITICAL' : 'WARNING' }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "received_at",
+              "value": "={{ $now.toISO() }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n2",
+      "name": "2. Normalize & Enrich",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.incident_text.length }}",
+              "rightValue": 5,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n3",
+      "name": "3. Validate Payload",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        480,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"status\":\"REJECTED\",\"reason\":\"Min 6 chars required\",\"incident_id\":\"{{ $json.incident_id }}\"}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "n4",
+      "name": "4. Reject Bad Request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        740,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://172.21.144.1:8000/api/incident",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "incident",
+              "value": "={{ $json.incident_text }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "n5",
+      "name": "5. Call LangGraph Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        740,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const meta = $('2. Normalize & Enrich').first().json; const res = $input.first().json.result || {}; return [{json: {incident_id: meta.incident_id, severity: meta.severity, service_name: res.service_name || 'unknown', requires_human_approval: Boolean(res.requires_human_approval), plan: res.plan || '', execution_result: res.execution_result || '', trace: res.trace || []}}];"
+      },
+      "id": "n6",
+      "name": "6. Parse Agent Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.requires_human_approval }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "n7",
+      "name": "7. Check Human-in-the-Loop",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1220,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e1",
+              "name": "workflow_status",
+              "value": "ESCALATED_TO_HUMAN_SRE",
+              "type": "string"
+            },
+            {
+              "id": "e2",
+              "name": "alert_channel",
+              "value": "#sre-critical-approvals",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "n8",
+      "name": "8. Escalate to On-Call SRE",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "workflow_status",
+              "value": "AUTO_REMEDIATED_AND_LOGGED",
+              "type": "string"
+            },
+            {
+              "id": "r2",
+              "name": "alert_channel",
+              "value": "#ops-automated-feed",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "n9",
+      "name": "9. Auto-Remediation Audit",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1480,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json, null, 2) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "n10",
+      "name": "10. Final Webhook Response",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1740,
+        100
+      ]
+    }
+  ],
+  "connections": {
+    "1. Incident Webhook": {
+      "main": [
+        [
+          {
+            "node": "2. Normalize & Enrich",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Normalize & Enrich": {
+      "main": [
+        [
+          {
+            "node": "3. Validate Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Validate Payload": {
+      "main": [
+        [
+          {
+            "node": "5. Call LangGraph Agent",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "4. Reject Bad Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "5. Call LangGraph Agent": {
+      "main": [
+        [
+          {
+            "node": "6. Parse Agent Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "6. Parse Agent Decision": {
+      "main": [
+        [
+          {
+            "node": "7. Check Human-in-the-Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "7. Check Human-in-the-Loop": {
+      "main": [
+        [
+          {
+            "node": "8. Escalate to On-Call SRE",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "9. Auto-Remediation Audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "8. Escalate to On-Call SRE": {
+      "main": [
+        [
+          {
+            "node": "10. Final Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "9. Auto-Remediation Audit": {
+      "main": [
+        [
+          {
+            "node": "10. Final Webhook Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

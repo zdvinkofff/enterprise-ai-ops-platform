@@ -1,0 +1,12 @@
+model_list:
+  - model_name: primary-model
+    litellm_params:
+      model: ollama/qwen3:14b
+      api_base: http://localhost:11434
+  - model_name: coder-model
+    litellm_params:
+      model: ollama/deepseek-coder-v2:16b
+      api_base: http://localhost:11434
+general_settings:
+  master_key: sk-rnd-master
+  fallback: true

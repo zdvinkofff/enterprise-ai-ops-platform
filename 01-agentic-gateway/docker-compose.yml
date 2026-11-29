@@ -1,0 +1,12 @@
+version: '3.8'
+services:
+  n8n:
+    image: docker.io/n8nio/n8n:latest
+    ports:
+      - '5678:5678'
+    volumes:
+      - './n8n_data:/home/duckduck/n8n'
+    environment:
+      - N8N_SECURE_COOKIE=false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
