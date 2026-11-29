@@ -1,4 +1,3 @@
-cat << 'EOF' > /mnt/c/Users/Администратор/rnd-platform/README.md
 # Enterprise AI Ops & Highload Engineering Platform
 
 Практическая R&D-платформа промышленной автоматизации, мультиагентной оркестрации, отказоустойчивого бэкенда и инженерного обеспечения качества.
@@ -14,5 +13,3 @@ cat << 'EOF' > /mnt/c/Users/Администратор/rnd-platform/README.md
 
 ## Быстрый переход
 * Подробная схема потока данных (Mermaid), описание узлов и инструкции запуска первого модуля находятся в [01-agentic-gateway/README.md](./01-agentic-gateway/README.md).
-EOF
-git add README.md && git commit -m "docs: add root portfolio README with platform roadmap" && git push
